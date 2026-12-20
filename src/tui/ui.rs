@@ -5,6 +5,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Cell, Clear, Paragraph, Row, Table, Wrap},
 };
+use ratatui_image::{Resize, StatefulImage};
 
 use crate::config::AppStatus;
 
@@ -75,9 +76,8 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App<'_>) {
 }
 
 fn render_main(frame: &mut Frame, area: Rect, app: &mut App<'_>) {
-    let block = Block::bordered().title(" Web Apps ");
-
     if app.sorted_apps.is_empty() {
+        let block = Block::bordered().title(" Web Apps ");
         let inner = block.inner(area);
         frame.render_widget(block, area);
         let empty_msg = Paragraph::new(
@@ -90,6 +90,15 @@ fn render_main(frame: &mut Frame, area: Rect, app: &mut App<'_>) {
         return;
     }
 
+    let (table_area, preview_area) = if area.width >= 64 {
+        let chunks = Layout::horizontal([Constraint::Fill(1), Constraint::Length(34)]).spacing(1);
+        let [left, right] = area.layout(&chunks);
+        (left, Some(right))
+    } else {
+        (area, None)
+    };
+
+    let block = Block::bordered().title(" Web Apps ");
     let header = Row::new(vec!["Status", "Name", "URL"])
         .style(Style::default().fg(Color::Cyan).bold())
         .bottom_margin(1);
@@ -124,7 +133,57 @@ fn render_main(frame: &mut Frame, area: Rect, app: &mut App<'_>) {
         )
         .highlight_symbol("▶ ");
 
-    frame.render_stateful_widget(table, area, &mut app.table_state);
+    frame.render_stateful_widget(table, table_area, &mut app.table_state);
+
+    if let Some(preview_rect) = preview_area {
+        render_preview_panel(frame, preview_rect, app);
+    }
+}
+
+fn render_preview_panel(frame: &mut Frame, area: Rect, app: &mut App<'_>) {
+    let block = Block::bordered().title(" Preview ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let layout = Layout::vertical([Constraint::Fill(1), Constraint::Length(5)]).spacing(1);
+    let [icon_area, info_area] = inner.layout(&layout);
+
+    if let Some(preview) = &mut app.preview_cache {
+        if let Some(protocol) = &mut preview.state {
+            let image = StatefulImage::default().resize(Resize::Scale(None));
+            frame.render_stateful_widget(image, icon_area, protocol);
+        } else if let Some(err) = &preview.error {
+            let msg = Paragraph::new(err.as_str())
+                .style(Style::default().fg(Color::DarkGray))
+                .centered()
+                .wrap(Wrap { trim: true });
+            frame.render_widget(msg, centered_rect(28, 3, icon_area));
+        }
+    }
+
+    if let Some(name) = app.selected_app_name()
+        && let Some(cfg) = app.config.apps.get(name)
+    {
+        let (status_label, status_color) = match cfg.status {
+            AppStatus::Enabled => ("Enabled", Color::Green),
+            AppStatus::Disabled => ("Disabled", Color::DarkGray),
+        };
+        let lines = vec![
+            Line::from(vec![
+                Span::styled("URL:    ", Style::default().fg(Color::DarkGray)),
+                Span::raw(cfg.url.as_str()),
+            ]),
+            Line::from(vec![
+                Span::styled("Name:   ", Style::default().fg(Color::DarkGray)),
+                Span::styled(name, Style::default().bold()),
+            ]),
+            Line::from(vec![
+                Span::styled("Status: ", Style::default().fg(Color::DarkGray)),
+                Span::styled(status_label, Style::default().fg(status_color)),
+            ]),
+        ];
+        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), info_area);
+    }
 }
 
 fn render_add(frame: &mut Frame, area: Rect, app: &App<'_>) {
