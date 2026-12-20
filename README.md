@@ -3,20 +3,6 @@
 A simple CLI and TUI web app manager
 It automatically fetches icons and created .desktop files
 
-## TODO
-
-- [x] Add CLI functionality
-  - [x] add command
-  - [x] remove command
-  - [x] list command
-  - [x] sync command
-  - [x] toggle command
-- [x] Add TUI functionality
-  - [x] Main menu
-  - [x] Add menu
-  - [x] Edit menu
-  - [x] Settings menu
-
 ## Installation
 
 ### crates.io
@@ -46,6 +32,23 @@ cargo build --release
 ```
 
 ## USAGE
+
+### TUI
+
+Run `wam` without any subcommand to launch the interactive TUI (with live icon preview in supported terminals such as Kitty, Sixel, iTerm2, or Unicode halfblocks fallback).
+
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` or `j` / `k` | Navigate web apps |
+| `a` | Add a new web app |
+| `e` / `Enter` | Edit selected web app |
+| `Space` / `t` | Toggle selected web app enabled/disabled |
+| `d` / `Delete` | Remove selected web app |
+| `r` | Sync icons and `.desktop` files for enabled apps |
+| `s` | Open settings (browser preset, custom command, directories) |
+| `q` / `Esc` | Quit |
+
+### CLI
 
 ```bash
 Usage: wam [OPTIONS] [COMMAND]

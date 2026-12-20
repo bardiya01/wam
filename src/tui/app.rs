@@ -2,6 +2,7 @@ use std::{error::Error, path::PathBuf};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::TableState;
+use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
 
 use crate::{
     cli::Cli,
@@ -156,6 +157,12 @@ impl SettingsForm {
     }
 }
 
+pub struct IconPreview {
+    pub app_name: String,
+    pub state: Option<StatefulProtocol>,
+    pub error: Option<String>,
+}
+
 pub struct App<'a> {
     pub config: &'a mut Config,
     pub cli: &'a Cli,
@@ -167,11 +174,13 @@ pub struct App<'a> {
     pub edit_form: EditForm,
     pub settings_form: SettingsForm,
     pub status: Option<StatusMessage>,
+    pub picker: Picker,
+    pub preview_cache: Option<IconPreview>,
     pub should_quit: bool,
 }
 
 impl<'a> App<'a> {
-    pub fn new(config: &'a mut Config, cli: &'a Cli) -> Self {
+    pub fn new(config: &'a mut Config, cli: &'a Cli, picker: Picker) -> Self {
         let mut app = Self {
             config,
             cli,
@@ -183,6 +192,8 @@ impl<'a> App<'a> {
             edit_form: EditForm::default(),
             settings_form: SettingsForm::default(),
             status: None,
+            picker,
+            preview_cache: None,
             should_quit: false,
         };
         app.refresh_apps(None);
@@ -208,6 +219,60 @@ impl<'a> App<'a> {
             let current = self.table_state.selected().unwrap_or(0);
             let clamped = current.min(self.sorted_apps.len() - 1);
             self.table_state.select(Some(clamped));
+        }
+        self.preview_cache = None;
+        self.update_icon_preview();
+    }
+
+    pub fn update_icon_preview(&mut self) {
+        let Some(name) = self.selected_app_name().map(str::to_string) else {
+            self.preview_cache = None;
+            return;
+        };
+
+        if self
+            .preview_cache
+            .as_ref()
+            .is_some_and(|p| p.app_name == name)
+        {
+            return;
+        }
+
+        let Some(icon_dir) = self.config.settings.icon_file_dir.as_deref() else {
+            self.preview_cache = Some(IconPreview {
+                app_name: name,
+                state: None,
+                error: Some("Icon directory not configured".to_string()),
+            });
+            return;
+        };
+
+        let icon_path = icon_dir.join(format!("{name}.png"));
+        if !icon_path.exists() {
+            self.preview_cache = Some(IconPreview {
+                app_name: name,
+                state: None,
+                error: Some("No icon cached (press 'r' to sync)".to_string()),
+            });
+            return;
+        }
+
+        match image::open(&icon_path) {
+            Ok(img) => {
+                let protocol = self.picker.new_resize_protocol(img);
+                self.preview_cache = Some(IconPreview {
+                    app_name: name,
+                    state: Some(protocol),
+                    error: None,
+                });
+            }
+            Err(e) => {
+                self.preview_cache = Some(IconPreview {
+                    app_name: name,
+                    state: None,
+                    error: Some(format!("Failed to load icon: {e}")),
+                });
+            }
         }
     }
 
@@ -271,11 +336,13 @@ impl<'a> App<'a> {
             KeyCode::Char('g') | KeyCode::Home => {
                 if !self.sorted_apps.is_empty() {
                     self.table_state.select(Some(0));
+                    self.update_icon_preview();
                 }
             }
             KeyCode::Char('G') | KeyCode::End => {
                 if !self.sorted_apps.is_empty() {
                     self.table_state.select(Some(self.sorted_apps.len() - 1));
+                    self.update_icon_preview();
                 }
             }
             KeyCode::Char('a') => self.open_add(),
@@ -303,6 +370,7 @@ impl<'a> App<'a> {
             None => 0,
         };
         self.table_state.select(Some(next));
+        self.update_icon_preview();
     }
 
     fn select_prev(&mut self) {
@@ -314,6 +382,7 @@ impl<'a> App<'a> {
             Some(i) => i - 1,
         };
         self.table_state.select(Some(prev));
+        self.update_icon_preview();
     }
 
     fn toggle_selected(&mut self) {
@@ -338,9 +407,13 @@ impl<'a> App<'a> {
     fn sync_apps(&mut self) {
         match sync_all_apps(self.config) {
             Ok(warnings) if warnings.is_empty() => {
+                self.preview_cache = None;
+                self.update_icon_preview();
                 self.set_status("Synced all enabled apps.", StatusKind::Success);
             }
             Ok(warnings) => {
+                self.preview_cache = None;
+                self.update_icon_preview();
                 self.set_status(
                     format!("Synced with {} warning(s): {}", warnings.len(), warnings[0]),
                     StatusKind::Info,
@@ -636,6 +709,8 @@ impl<'a> App<'a> {
     fn submit_settings(&mut self) {
         match self.try_save_settings() {
             Ok(updated_count) => {
+                self.preview_cache = None;
+                self.update_icon_preview();
                 self.screen = Screen::Main;
                 let msg = if updated_count > 0 {
                     format!("Settings saved (updated {updated_count} .desktop file(s)).")
@@ -772,7 +847,7 @@ mod tests {
     fn main_navigation_and_screens() {
         let mut config = test_config();
         let cli = test_cli();
-        let mut app = App::new(&mut config, &cli);
+        let mut app = App::new(&mut config, &cli, Picker::halfblocks());
 
         assert_eq!(app.sorted_apps, vec!["Github", "monkeytype"]);
         assert_eq!(app.selected_app_name(), Some("Github"));
