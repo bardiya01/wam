@@ -11,11 +11,11 @@ It automatically fetches icons and created .desktop files
   - [x] list command
   - [x] sync command
   - [x] toggle command
-- [ ] Add TUI functionality
-  - [ ] Main menu
-  - [ ] Add menu
-  - [ ] Edit menu
-  - [ ] Settings menu
+- [x] Add TUI functionality
+  - [x] Main menu
+  - [x] Add menu
+  - [x] Edit menu
+  - [x] Settings menu
 
 ## Installation
 

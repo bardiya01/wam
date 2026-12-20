@@ -1,7 +1,7 @@
 use crate::{
     cli::{Cli, Commands},
     config::{AppStatus, Config},
-    files::{add_app_entry, get_metadata, remove_app_entry, toggle_desktop_file},
+    files::{add_app_entry, remove_app_entry, sync_all_apps, toggle_desktop_file},
 };
 use std::{
     error::Error,
@@ -55,7 +55,9 @@ fn handle_add(
         println!("WARNING: an app already named {} exists.", name);
     }
 
-    add_app_entry(config, name, url, AppStatus::Enabled, cli)?;
+    if let Some(warning) = add_app_entry(config, name, url, AppStatus::Enabled, cli)? {
+        eprintln!("{warning}");
+    }
     println!("{} with url {} added.", name, config.apps[name].url);
 
     Ok(())
@@ -113,10 +115,8 @@ fn handle_list(config: &Config) -> Result<(), Box<dyn Error>> {
 }
 
 fn handle_sync(config: &Config) -> Result<(), Box<dyn Error>> {
-    for app in &config.apps {
-        if app.1.status == AppStatus::Enabled {
-            get_metadata(config, app.0, &app.1.url)?
-        }
+    for warning in sync_all_apps(config)? {
+        eprintln!("{warning}");
     }
     Ok(())
 }
@@ -128,7 +128,7 @@ fn handle_toggle(
 ) -> Result<(), Box<dyn Error>> {
     let mut name_list = Vec::new();
     for app in &config.apps {
-        name_list.push(app.0.clone());
+        name_list.push(app.0.clone().to_lowercase());
     }
 
     let name = match name {
@@ -136,8 +136,11 @@ fn handle_toggle(
         None => &prompt_input("Enter app name to toggle: ")?,
     };
 
-    if name_list.contains(name) {
-        toggle_desktop_file(name, config, cli)?;
+    if name_list.contains(&name.to_lowercase()) {
+        match toggle_desktop_file(name, config, cli)? {
+            AppStatus::Enabled => println!("Added {}'s .desktop file", name),
+            AppStatus::Disabled => println!("Removed {}'s .desktop file", name),
+        }
     } else {
         eprintln!("App named {} does not exist.", name);
     }
