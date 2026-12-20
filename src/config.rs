@@ -31,14 +31,14 @@ pub struct Settings {
     pub icon_file_dir: Option<PathBuf>,
 }
 
-#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 pub enum AppStatus {
     Enabled,
     Disabled,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct AppConfig {
     pub url: String,
     pub status: AppStatus,
@@ -74,8 +74,22 @@ pub fn load_config(cli: &Cli) -> Result<Config, Box<dyn Error>> {
     Ok(config)
 }
 
+pub const BROWSER_PRESETS: &[(&str, &str)] = &[
+    (
+        "helium",
+        "helium --app={app} --no-first-run --no-default-browser-check",
+    ),
+    ("chrome", "google-chrome --app={app}"),
+    ("chromium", "chromium --app={app}"),
+    ("brave", "brave --app={app}"),
+    ("microsoft-edge", "microsoft-edge --app={app}"),
+    ("vivaldi", "vivaldi --app={app}"),
+    ("firefox", "firefox --new-window {app}"),
+    ("librewolf", "librewolf --new-window {app}"),
+];
+
 /// Maps known browser identifiers to their standard web-app command template.
-fn get_browser_preset(browser: &str) -> Option<&'static str> {
+pub fn get_browser_preset(browser: &str) -> Option<&'static str> {
     match browser.trim().to_lowercase().as_str() {
         "helium" => Some("helium --app={app} --no-first-run --no-default-browser-check"),
         "chrome" | "google-chrome" => Some("google-chrome --app={app}"),
@@ -91,7 +105,7 @@ fn get_browser_preset(browser: &str) -> Option<&'static str> {
 
 /// Validates that either `browser` or `custom_command` is present,
 /// enforces the `{app}` placeholder, and fills in missing commands from presets.
-fn resolve_browser_command(settings: &mut Settings) -> Result<(), Box<dyn Error>> {
+pub fn resolve_browser_command(settings: &mut Settings) -> Result<(), Box<dyn Error>> {
     match (&settings.custom_command, &settings.browser) {
         // Case 1: Custom command explicitly provided
         (Some(cmd), _) if !cmd.trim().is_empty() => {
@@ -129,7 +143,7 @@ fn resolve_browser_command(settings: &mut Settings) -> Result<(), Box<dyn Error>
     Ok(())
 }
 
-fn resolve_desktop_dir(custom_path: Option<&PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
+pub fn resolve_desktop_dir(custom_path: Option<&PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
     let target_dir = match custom_path {
         Some(dir) => dir.clone(),
         None => {
@@ -147,7 +161,7 @@ fn resolve_desktop_dir(custom_path: Option<&PathBuf>) -> Result<PathBuf, Box<dyn
     Ok(target_dir)
 }
 
-fn resolve_icon_dir(custom_path: Option<&PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
+pub fn resolve_icon_dir(custom_path: Option<&PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
     let target_dir = match custom_path {
         Some(dir) => dir.clone(),
         None => {
