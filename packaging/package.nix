@@ -2,6 +2,8 @@
   lib,
   rustPlatform,
   cmake,
+  pkg-config,
+  aws-lc,
 }:
 rustPlatform.buildRustPackage {
   pname = "wam";
@@ -11,7 +13,14 @@ rustPlatform.buildRustPackage {
 
   cargoLock.lockFile = ../Cargo.lock;
 
-  nativeBuildInputs = [ cmake ];
+  nativeBuildInputs = [
+    cmake
+    pkg-config
+  ];
+
+  buildInputs = [
+    aws-lc
+  ];
 
   meta = {
     description = "A simple CLI/TUI web-app manager";
