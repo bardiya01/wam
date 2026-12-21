@@ -1,6 +1,7 @@
 {
   lib,
   rustPlatform,
+  cmake,
 }:
 rustPlatform.buildRustPackage {
   pname = "wam";
@@ -9,6 +10,8 @@ rustPlatform.buildRustPackage {
   src = lib.cleanSource ../.;
 
   cargoLock.lockFile = ../Cargo.lock;
+
+  nativeBuildInputs = [ cmake ];
 
   meta = {
     description = "A simple CLI/TUI web-app manager";
